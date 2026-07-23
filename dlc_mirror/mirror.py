@@ -1,18 +1,19 @@
 """
-flip.py
+mirror.py
 
 Preps a folder of raw videos for the DLC labeling pipeline. The labeling
 model expects horses travelling left-to-right; footage travelling
-right-to-left is mirror-flipped so it matches. Which videos need flipping is
-not auto-detected — the caller identifies them with a filename key (a
-substring or regex), decided by manual review of the source footage.
+right-to-left is mirrored horizontally so it matches. Which videos need
+mirroring is not auto-detected — the caller identifies them with a filename
+key (a substring or regex), decided by manual review of the source footage.
 
 Every video in the input folder is copied through to the output folder:
-matched (flip-needed) videos are mirrored and written with a "_flipped"
-suffix; everything else is copied unchanged. A flip_manifest.csv is written
-alongside the output recording, per source video, whether it was flipped and
-what its output filename is. dlc_mirror.relabel reads this manifest to know
-which DLC output files need their left/right bodypart labels swapped back.
+matched (mirror-needed) videos are mirrored and written with a "_mirrored"
+suffix (keeping the subject ID at the front of the filename); everything
+else is copied unchanged. A mirror_manifest.csv is written alongside the
+output recording, per source video, whether it was mirrored and what its
+output filename is. dlc_mirror.relabel reads this manifest to know which DLC
+output files need their left/right bodypart labels swapped back.
 """
 
 from __future__ import annotations
@@ -27,8 +28,8 @@ import cv2
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".wmv"}
 
-MANIFEST_FILENAME = "flip_manifest.csv"
-MANIFEST_FIELDS = ["source_filename", "output_filename", "flipped"]
+MANIFEST_FILENAME = "mirror_manifest.csv"
+MANIFEST_FIELDS = ["source_filename", "output_filename", "mirrored"]
 
 
 def list_videos(folder: Path) -> list[Path]:
@@ -38,14 +39,14 @@ def list_videos(folder: Path) -> list[Path]:
     )
 
 
-def needs_flip(filename: str, key: str, use_regex: bool = False) -> bool:
+def needs_mirror(filename: str, key: str, use_regex: bool = False) -> bool:
     """True if filename matches the key identifying right-to-left footage."""
     if use_regex:
         return re.search(key, filename) is not None
     return key.lower() in filename.lower()
 
 
-def flip_video(src: Path, dst: Path) -> None:
+def mirror_video(src: Path, dst: Path) -> None:
     """Write a horizontally mirrored copy of src to dst using OpenCV."""
     cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():
@@ -79,18 +80,18 @@ def prep_folder(
     use_regex: bool = False,
 ) -> list[dict]:
     """
-    Flip every video in input_folder matching key, copy the rest unchanged,
-    into output_folder. Writes flip_manifest.csv there and returns its rows.
+    Mirror every video in input_folder matching key, copy the rest unchanged,
+    into output_folder. Writes mirror_manifest.csv there and returns its rows.
     """
     output_folder.mkdir(parents=True, exist_ok=True)
     manifest_rows: list[dict] = []
 
     for video in list_videos(input_folder):
-        flipped = needs_flip(video.name, key, use_regex)
-        if flipped:
-            out_name = f"{video.stem}_flipped{video.suffix}"
+        mirrored = needs_mirror(video.name, key, use_regex)
+        if mirrored:
+            out_name = f"{video.stem}_mirrored{video.suffix}"
             out_path = output_folder / out_name
-            flip_video(video, out_path)
+            mirror_video(video, out_path)
         else:
             out_name = video.name
             out_path = output_folder / out_name
@@ -99,7 +100,7 @@ def prep_folder(
         manifest_rows.append({
             "source_filename": video.name,
             "output_filename": out_name,
-            "flipped": flipped,
+            "mirrored": mirrored,
         })
 
     manifest_path = output_folder / MANIFEST_FILENAME
@@ -115,26 +116,26 @@ def read_manifest(manifest_path: Path) -> list[dict]:
     with open(manifest_path, newline="") as f:
         rows = list(csv.DictReader(f))
     for row in rows:
-        row["flipped"] = row["flipped"] in ("True", "true", "1")
+        row["mirrored"] = row["mirrored"] in ("True", "true", "1")
     return rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Mirror-flip right-to-left videos to prep them for the DLC labeling pipeline."
+        description="Mirror right-to-left videos to prep them for the DLC labeling pipeline."
     )
     parser.add_argument("--input", required=True, type=Path, help="Folder of raw videos.")
     parser.add_argument("--output", required=True, type=Path, help="Folder to write prepped videos + manifest.")
     parser.add_argument(
         "--key", required=True,
-        help="Substring (or regex, with --regex) identifying filenames that need flipping.",
+        help="Substring (or regex, with --regex) identifying filenames that need mirroring.",
     )
     parser.add_argument("--regex", action="store_true", help="Treat --key as a regex instead of a plain substring.")
     args = parser.parse_args()
 
     rows = prep_folder(args.input, args.output, args.key, args.regex)
-    n_flipped = sum(1 for r in rows if r["flipped"])
-    print(f"Processed {len(rows)} video(s): {n_flipped} flipped, {len(rows) - n_flipped} copied unchanged.")
+    n_mirrored = sum(1 for r in rows if r["mirrored"])
+    print(f"Processed {len(rows)} video(s): {n_mirrored} mirrored, {len(rows) - n_mirrored} copied unchanged.")
     print(f"Manifest written to {args.output / MANIFEST_FILENAME}")
 
 

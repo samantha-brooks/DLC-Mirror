@@ -2,10 +2,10 @@
 lr_mapping.py
 
 Proposes left/right-swapped bodypart names for DeepLabCut output columns,
-for use after a video was mirror-flipped before labeling. A video shot
-travelling right-to-left gets flipped horizontally so it matches the
+for use after a video was mirrored before labeling. A video shot
+travelling right-to-left gets mirrored horizontally so it matches the
 left-to-right labeling model; DLC's "left"/"right" landmark calls on the
-flipped footage are therefore anatomically backwards and need to be swapped
+mirrored footage are therefore anatomically backwards and need to be swapped
 back before the file is trusted downstream (e.g. in DLC-Analyst).
 
 Three independent rules are tried, in order, for each bodypart name. The

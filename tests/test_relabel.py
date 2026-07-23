@@ -2,7 +2,7 @@ import csv
 from pathlib import Path
 
 from dlc_mirror import relabel
-from dlc_mirror.flip import MANIFEST_FIELDS
+from dlc_mirror.mirror import MANIFEST_FIELDS
 
 
 def _write_manifest(path: Path, rows: list[dict]) -> None:
@@ -31,27 +31,27 @@ def _write_raw_dlc_csv(path: Path, bodyparts: list[str]) -> None:
 
 
 def test_find_dlc_files_for_stem(tmp_path):
-    (tmp_path / "horse1_flippedDLC_resnet50_test.csv").write_text("x")
+    (tmp_path / "horse1_mirroredDLC_resnet50_test.csv").write_text("x")
     (tmp_path / "horse2DLC_resnet50_test.csv").write_text("x")
     (tmp_path / "unrelated.csv").write_text("x")
 
-    matches = relabel.find_dlc_files_for_stem(tmp_path, "horse1_flipped")
-    assert [p.name for p in matches] == ["horse1_flippedDLC_resnet50_test.csv"]
+    matches = relabel.find_dlc_files_for_stem(tmp_path, "horse1_mirrored")
+    assert [p.name for p in matches] == ["horse1_mirroredDLC_resnet50_test.csv"]
 
 
 def test_propose_then_apply_round_trip(tmp_path):
-    manifest_path = tmp_path / "flip_manifest.csv"
+    manifest_path = tmp_path / "mirror_manifest.csv"
     dlc_folder = tmp_path / "dlc_out"
     dlc_folder.mkdir()
     output_folder = tmp_path / "relabeled"
 
     _write_manifest(manifest_path, [
-        {"source_filename": "horse1.mp4", "output_filename": "horse1_flipped.mp4", "flipped": True},
-        {"source_filename": "horse2.mp4", "output_filename": "horse2.mp4", "flipped": False},
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_mirrored.mp4", "mirrored": True},
+        {"source_filename": "horse2.mp4", "output_filename": "horse2.mp4", "mirrored": False},
     ])
 
     bodyparts = ["leftFhoof", "rightFhoof", "handlerLfoot", "handlerRfoot", "nostril"]
-    dlc_file = dlc_folder / "horse1_flippedDLC_resnet50_test.csv"
+    dlc_file = dlc_folder / "horse1_mirroredDLC_resnet50_test.csv"
     _write_raw_dlc_csv(dlc_file, bodyparts)
 
     mapping_path = tmp_path / "mapping.csv"
@@ -64,7 +64,7 @@ def test_propose_then_apply_round_trip(tmp_path):
     written = relabel.apply(manifest_path, dlc_folder, mapping_path, output_folder)
     assert len(written) == 1
     out_path = written[0]
-    assert out_path.name == "horse1_flippedDLC_resnet50_test_LRcorrected.csv"
+    assert out_path.name == "horse1_mirroredDLC_resnet50_test_LRcorrected.csv"
 
     new_bodyparts = relabel.bodyparts_row(relabel._read_raw(out_path))
     expected_unique = ["rightFhoof", "leftFhoof", "handlerRfoot", "handlerLfoot", "nostril"]
@@ -72,16 +72,16 @@ def test_propose_then_apply_round_trip(tmp_path):
 
 
 def test_apply_respects_hand_edited_mapping(tmp_path):
-    manifest_path = tmp_path / "flip_manifest.csv"
+    manifest_path = tmp_path / "mirror_manifest.csv"
     dlc_folder = tmp_path / "dlc_out"
     dlc_folder.mkdir()
     output_folder = tmp_path / "relabeled"
 
     _write_manifest(manifest_path, [
-        {"source_filename": "horse1.mp4", "output_filename": "horse1_flipped.mp4", "flipped": True},
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_mirrored.mp4", "mirrored": True},
     ])
     bodyparts = ["leftFhoof", "weirdname"]
-    dlc_file = dlc_folder / "horse1_flippedDLC_resnet50_test.csv"
+    dlc_file = dlc_folder / "horse1_mirroredDLC_resnet50_test.csv"
     _write_raw_dlc_csv(dlc_file, bodyparts)
 
     mapping_path = tmp_path / "mapping.csv"

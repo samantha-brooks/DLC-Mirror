@@ -12,20 +12,19 @@ just comfort typing a couple of commands into a terminal window.
 Our DeepLabCut labeling model was trained on horses walking **left to
 right** across the frame. If a video you filmed shows the horse walking
 **right to left**, the model won't track it well — so before labeling, we
-flip that video like a mirror image, so the horse appears to walk left to
-right too.
+mirror that video, so the horse appears to walk left to right too.
 
-That fix creates a side effect: flipping the picture also flips the horse.
-What was the horse's **left** leg is now on the **right** side of the
+That fix creates a side effect: mirroring the picture also mirrors the
+horse. What was the horse's **left** leg is now on the **right** side of the
 mirrored frame, and vice versa. DeepLabCut doesn't know the video was
-flipped — it will happily label a mirrored right leg and call it "left."
+mirrored — it will happily label a mirrored right leg and call it "left."
 
 **DLC-Mirror does two things:**
 
-1. **Flips** the right-to-left videos you tell it to flip (and leaves the
-   rest alone), so everything is ready for labeling.
+1. **Mirrors** the right-to-left videos you tell it to mirror (and leaves
+   the rest alone), so everything is ready for labeling.
 2. **Fixes the labels afterwards** — once DeepLabCut has produced its
-   output file for a flipped video, DLC-Mirror swaps `left` ↔ `right` in
+   output file for a mirrored video, DLC-Mirror swaps `left` ↔ `right` in
    the column names so the data correctly describes the real horse again.
 
 You always get to double-check step 2 before anything is changed — nothing
@@ -64,38 +63,40 @@ conda activate deeplabcut
 cd "path\to\DLC-Mirror"
 ```
 
-### 1. Decide which videos need flipping
+### 1. Decide which videos need mirroring
 
 Watch your raw videos (or just the first few seconds of each) and note
 which ones show the horse walking **right to left**. DLC-Mirror doesn't
 detect this for you — you tell it, using a piece of text ("key") that
-appears in the filenames of the videos that need flipping.
+appears in the filenames of the videos that need mirroring.
 
 **Tip:** it's much easier if you build this into your filenames up front —
 e.g. name right-to-left videos `horse042_R2L_trial1.mp4` and left-to-right
 ones `horse042_L2R_trial1.mp4`. Then your key is simply `R2L`.
 
-### 2. Flip the right-to-left videos
+### 2. Mirror the right-to-left videos
 
 Run:
 
 ```
-python -m dlc_mirror flip --input "raw_videos" --output "prepped_videos" --key R2L
+python -m dlc_mirror mirror --input "raw_videos" --output "prepped_videos" --key R2L
 ```
 
 - `--input` — the folder holding your raw videos
 - `--output` — a new folder DLC-Mirror will create for you, containing
   every video ready for labeling
-- `--key` — the text that identifies which filenames need flipping (from
+- `--key` — the text that identifies which filenames need mirroring (from
   Step 1)
 
 What happens:
 
-- Videos matching the key are mirror-flipped and saved with `_flipped`
-  added to the name (e.g. `horse042_R2L_trial1_flipped.mp4`).
+- Videos matching the key are mirrored and saved with `_mirrored`
+  added to the end of the name, right before the file extension (e.g.
+  `horse042_R2L_trial1_mirrored.mp4`) — so the subject ID still leads the
+  filename and everything still sorts and searches the way you expect.
 - All other videos are copied over unchanged.
-- A file called `flip_manifest.csv` is created in the output folder — this
-  is DLC-Mirror's memory of what it flipped. **Don't delete or rename it**
+- A file called `mirror_manifest.csv` is created in the output folder — this
+  is DLC-Mirror's memory of what it mirrored. **Don't delete or rename it**
   — you'll need it again in Step 4.
 
 Now hand the videos in `prepped_videos` off to DeepLabCut for labeling and
@@ -143,31 +144,31 @@ Once you're happy with `mapping.csv`, run:
 python -m dlc_mirror relabel apply --dlc-folder "path\to\DLC_output" --mapping "mapping.csv" --output "relabeled"
 ```
 
-DLC-Mirror finds the DeepLabCut output file(s) matching each flipped video
-(using `flip_manifest.csv` from Step 2) and writes a corrected copy —
+DLC-Mirror finds the DeepLabCut output file(s) matching each mirrored video
+(using `mirror_manifest.csv` from Step 2) and writes a corrected copy —
 `<original name>_LRcorrected.csv` — into the `relabeled` folder. Nothing
 about your original files changes; only the copies in `relabeled` are
 touched, and only the landmark names change — the actual coordinate numbers
 are untouched.
 
 **These `_LRcorrected` files are the ones to load into DLC-Analyst.** Files
-that were never flipped don't need this step — use DeepLabCut's original
+that were never mirrored don't need this step — use DeepLabCut's original
 output for those directly.
 
 ---
 
 ## Tips for Best Results
 
-- **Name your videos with the flip key in mind.** A consistent naming
+- **Name your videos with the mirror key in mind.** A consistent naming
   convention (like `_R2L_` / `_L2R_`) makes Step 1 painless and prevents
   mix-ups later.
-- **Keep `flip_manifest.csv` next to your prepped videos.** If you move
+- **Keep `mirror_manifest.csv` next to your prepped videos.** If you move
   files around, keep the manifest with them, or point `--manifest`
   explicitly at wherever it ended up.
 - **Always skim `mapping.csv` before applying it**, even if you trust the
   tool — it takes thirty seconds and it's your safety net against a
   landmark being mislabeled in every stride of every trial.
-- **Only flipped videos need Step 3 and 4.** Videos that were already
+- **Only mirrored videos need Step 3 and 4.** Videos that were already
   left-to-right go straight from DeepLabCut into DLC-Analyst.
 
 ---
@@ -177,8 +178,8 @@ output for those directly.
 | Problem | Fix |
 |---|---|
 | `python -m dlc_mirror` says command not found | Make sure you ran `conda activate deeplabcut` and that you're in the `DLC-Mirror` folder (Step 0). |
-| No videos got flipped | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. |
-| "No DLC output found for flipped video" warning during `propose` | The DeepLabCut output filename doesn't start with the flipped video's name. DeepLabCut normally names output files `<video_name><model_details>.csv` — make sure `--dlc-folder` points at the right folder. |
+| No videos got mirrored | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. |
+| "No DLC output found for mirrored video" warning during `propose` | The DeepLabCut output filename doesn't start with the mirrored video's name. DeepLabCut normally names output files `<video_name><model_details>.csv` — make sure `--dlc-folder` points at the right folder. |
 | A landmark I expected to swap shows `matched = False` | Its name doesn't contain a recognizable `left`/`right` pattern. Edit that row in `mapping.csv` by hand (see Step 3) — it will still be applied correctly. |
 | I applied the mapping but need to redo it | Just re-run `propose` and `apply` — nothing is modified in place, so it's safe to repeat. |
 

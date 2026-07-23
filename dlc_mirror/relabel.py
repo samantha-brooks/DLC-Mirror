@@ -2,15 +2,15 @@
 relabel.py
 
 Fixes left/right bodypart labels in DeepLabCut output files that came from
-mirror-flipped video (see dlc_mirror.flip). A flipped video shows the
+mirrored video (see dlc_mirror.mirror). A mirrored video shows the
 horse's true left where the model sees "right" and vice versa, so every DLC
-output produced from a flipped video needs its bodyparts row swapped back
+output produced from a mirrored video needs its bodyparts row swapped back
 before it's trusted downstream (e.g. in DLC-Analyst).
 
 Two-step, human-in-the-loop workflow:
 
-  propose  - reads flip_manifest.csv + a folder of DLC output files, finds
-             the file(s) matching each flipped video, and writes a
+  propose  - reads mirror_manifest.csv + a folder of DLC output files, finds
+             the file(s) matching each mirrored video, and writes a
              mapping.csv proposing an old_name -> new_name swap for every
              bodypart (see dlc_mirror.lr_mapping for the rules). Nothing is
              modified yet.
@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from dlc_mirror.flip import MANIFEST_FILENAME, read_manifest
+from dlc_mirror.mirror import MANIFEST_FILENAME, read_manifest
 from dlc_mirror.lr_mapping import MappingRow, propose_mapping
 
 DLC_EXTENSIONS = {".csv", ".xlsx", ".xls"}
@@ -70,7 +70,7 @@ def bodyparts_row(df: pd.DataFrame) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Matching flipped videos to their DLC output file
+# Matching mirrored videos to their DLC output file
 # ---------------------------------------------------------------------------
 
 def find_dlc_files_for_stem(dlc_folder: Path, stem: str) -> list[Path]:
@@ -81,8 +81,8 @@ def find_dlc_files_for_stem(dlc_folder: Path, stem: str) -> list[Path]:
     )
 
 
-def flipped_video_stems(manifest_rows: list[dict]) -> list[str]:
-    return [Path(r["output_filename"]).stem for r in manifest_rows if r["flipped"]]
+def mirrored_video_stems(manifest_rows: list[dict]) -> list[str]:
+    return [Path(r["output_filename"]).stem for r in manifest_rows if r["mirrored"]]
 
 
 # ---------------------------------------------------------------------------
@@ -118,9 +118,9 @@ def read_mapping_csv(path: Path) -> dict[str, str]:
 
 def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> list[MappingRow]:
     manifest_rows = read_manifest(manifest_path)
-    stems = flipped_video_stems(manifest_rows)
+    stems = mirrored_video_stems(manifest_rows)
     if not stems:
-        raise ValueError("No flipped videos found in manifest — nothing to propose.")
+        raise ValueError("No mirrored videos found in manifest — nothing to propose.")
 
     all_bodyparts: list[str] = []
     missing: list[str] = []
@@ -132,9 +132,9 @@ def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> li
         all_bodyparts.extend(bodyparts_row(_read_raw(matches[0])))
 
     if missing:
-        print(f"Warning: no DLC output found for {len(missing)} flipped video(s): {missing}")
+        print(f"Warning: no DLC output found for {len(missing)} mirrored video(s): {missing}")
     if not all_bodyparts:
-        raise ValueError("Found flipped videos in the manifest but no matching DLC output files.")
+        raise ValueError("Found mirrored videos in the manifest but no matching DLC output files.")
 
     rows = propose_mapping(all_bodyparts)
     write_mapping_csv(rows, out_mapping_path)
@@ -147,7 +147,7 @@ def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> li
 
 def apply(manifest_path: Path, dlc_folder: Path, mapping_path: Path, output_folder: Path) -> list[Path]:
     manifest_rows = read_manifest(manifest_path)
-    stems = flipped_video_stems(manifest_rows)
+    stems = mirrored_video_stems(manifest_rows)
     mapping = read_mapping_csv(mapping_path)
     output_folder.mkdir(parents=True, exist_ok=True)
 
@@ -166,7 +166,7 @@ def apply(manifest_path: Path, dlc_folder: Path, mapping_path: Path, output_fold
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Propose and apply left/right bodypart relabeling for DLC output from flipped videos."
+        description="Propose and apply left/right bodypart relabeling for DLC output from mirrored videos."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
