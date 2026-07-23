@@ -1,0 +1,192 @@
+"""
+relabel.py
+
+Fixes left/right bodypart labels in DeepLabCut output files that came from
+mirror-flipped video (see dlc_mirror.flip). A flipped video shows the
+horse's true left where the model sees "right" and vice versa, so every DLC
+output produced from a flipped video needs its bodyparts row swapped back
+before it's trusted downstream (e.g. in DLC-Analyst).
+
+Two-step, human-in-the-loop workflow:
+
+  propose  - reads flip_manifest.csv + a folder of DLC output files, finds
+             the file(s) matching each flipped video, and writes a
+             mapping.csv proposing an old_name -> new_name swap for every
+             bodypart (see dlc_mirror.lr_mapping for the rules). Nothing is
+             modified yet.
+
+  apply    - reads a reviewed/approved mapping.csv and rewrites the
+             bodyparts row of each matched DLC output file, writing
+             "<name>_LRcorrected.csv" (or .xlsx) to the output folder.
+             Rows in the mapping with matched=False are left unchanged
+             unless you edited proposed_new_name yourself.
+
+Only the bodyparts row (row 1 of DLC's 3-row header) is touched — all
+coordinate data passes through untouched.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+from pathlib import Path
+
+import pandas as pd
+
+from dlc_mirror.flip import MANIFEST_FILENAME, read_manifest
+from dlc_mirror.lr_mapping import MappingRow, propose_mapping
+
+DLC_EXTENSIONS = {".csv", ".xlsx", ".xls"}
+MAPPING_FIELDS = ["bodypart", "proposed_new_name", "rule", "matched"]
+
+
+# ---------------------------------------------------------------------------
+# Raw DLC file I/O — read/write the 3-row header verbatim as strings so no
+# data is reformatted, only the bodyparts row is edited.
+# ---------------------------------------------------------------------------
+
+def _read_raw(path: Path) -> pd.DataFrame:
+    if path.suffix.lower() == ".csv":
+        return pd.read_csv(path, header=None, dtype=str, keep_default_na=False)
+    elif path.suffix.lower() in (".xlsx", ".xls"):
+        return pd.read_excel(path, header=None, dtype=str)
+    raise ValueError(f"Unsupported file type: {path.suffix}")
+
+
+def _write_raw(df: pd.DataFrame, path: Path) -> None:
+    if path.suffix.lower() == ".csv":
+        df.to_csv(path, header=False, index=False)
+    elif path.suffix.lower() in (".xlsx", ".xls"):
+        df.to_excel(path, header=False, index=False)
+    else:
+        raise ValueError(f"Unsupported file type: {path.suffix}")
+
+
+def bodyparts_row(df: pd.DataFrame) -> list[str]:
+    """Row 1 (bodyparts) excluding the leading label cell."""
+    if len(df) < 3 or str(df.iloc[1, 0]).strip().lower() != "bodyparts":
+        raise ValueError("File does not look like a raw DLC output (expected row 1 = 'bodyparts').")
+    return df.iloc[1, 1:].tolist()
+
+
+# ---------------------------------------------------------------------------
+# Matching flipped videos to their DLC output file
+# ---------------------------------------------------------------------------
+
+def find_dlc_files_for_stem(dlc_folder: Path, stem: str) -> list[Path]:
+    """DLC names outputs '<video_stem><model_suffix>.csv' — match by prefix."""
+    return sorted(
+        p for p in dlc_folder.iterdir()
+        if p.is_file() and p.suffix.lower() in DLC_EXTENSIONS and p.name.startswith(stem)
+    )
+
+
+def flipped_video_stems(manifest_rows: list[dict]) -> list[str]:
+    return [Path(r["output_filename"]).stem for r in manifest_rows if r["flipped"]]
+
+
+# ---------------------------------------------------------------------------
+# Mapping CSV I/O
+# ---------------------------------------------------------------------------
+
+def write_mapping_csv(rows: list[MappingRow], path: Path) -> None:
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=MAPPING_FIELDS)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({
+                "bodypart": r.bodypart,
+                "proposed_new_name": r.proposed_new_name,
+                "rule": r.rule,
+                "matched": r.matched,
+            })
+
+
+def read_mapping_csv(path: Path) -> dict[str, str]:
+    """Read a (possibly hand-edited) mapping.csv into {old_name: new_name}, matched rows only."""
+    mapping: dict[str, str] = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["matched"] in ("True", "true", "1"):
+                mapping[row["bodypart"]] = row["proposed_new_name"]
+    return mapping
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> list[MappingRow]:
+    manifest_rows = read_manifest(manifest_path)
+    stems = flipped_video_stems(manifest_rows)
+    if not stems:
+        raise ValueError("No flipped videos found in manifest — nothing to propose.")
+
+    all_bodyparts: list[str] = []
+    missing: list[str] = []
+    for stem in stems:
+        matches = find_dlc_files_for_stem(dlc_folder, stem)
+        if not matches:
+            missing.append(stem)
+            continue
+        all_bodyparts.extend(bodyparts_row(_read_raw(matches[0])))
+
+    if missing:
+        print(f"Warning: no DLC output found for {len(missing)} flipped video(s): {missing}")
+    if not all_bodyparts:
+        raise ValueError("Found flipped videos in the manifest but no matching DLC output files.")
+
+    rows = propose_mapping(all_bodyparts)
+    write_mapping_csv(rows, out_mapping_path)
+
+    n_matched = sum(1 for r in rows if r.matched)
+    print(f"Proposed {n_matched}/{len(rows)} bodypart swaps -> {out_mapping_path}")
+    print("Review (and edit if needed) before running 'apply'.")
+    return rows
+
+
+def apply(manifest_path: Path, dlc_folder: Path, mapping_path: Path, output_folder: Path) -> list[Path]:
+    manifest_rows = read_manifest(manifest_path)
+    stems = flipped_video_stems(manifest_rows)
+    mapping = read_mapping_csv(mapping_path)
+    output_folder.mkdir(parents=True, exist_ok=True)
+
+    written: list[Path] = []
+    for stem in stems:
+        for src in find_dlc_files_for_stem(dlc_folder, stem):
+            df = _read_raw(src)
+            df.iloc[1, 1:] = [mapping.get(bp, bp) for bp in df.iloc[1, 1:]]
+            dst = output_folder / f"{src.stem}_LRcorrected{src.suffix}"
+            _write_raw(df, dst)
+            written.append(dst)
+
+    print(f"Wrote {len(written)} relabeled file(s) to {output_folder}")
+    return written
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Propose and apply left/right bodypart relabeling for DLC output from flipped videos."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_propose = sub.add_parser("propose", help="Generate a mapping.csv for review.")
+    p_propose.add_argument("--manifest", type=Path, default=Path(MANIFEST_FILENAME))
+    p_propose.add_argument("--dlc-folder", required=True, type=Path)
+    p_propose.add_argument("--mapping-out", type=Path, default=Path("mapping.csv"))
+
+    p_apply = sub.add_parser("apply", help="Apply a reviewed mapping.csv to the matching DLC files.")
+    p_apply.add_argument("--manifest", type=Path, default=Path(MANIFEST_FILENAME))
+    p_apply.add_argument("--dlc-folder", required=True, type=Path)
+    p_apply.add_argument("--mapping", required=True, type=Path)
+    p_apply.add_argument("--output", required=True, type=Path)
+
+    args = parser.parse_args()
+    if args.command == "propose":
+        propose(args.manifest, args.dlc_folder, args.mapping_out)
+    elif args.command == "apply":
+        apply(args.manifest, args.dlc_folder, args.mapping, args.output)
+
+
+if __name__ == "__main__":
+    main()

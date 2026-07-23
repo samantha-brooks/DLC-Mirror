@@ -1,0 +1,105 @@
+import csv
+from pathlib import Path
+
+from dlc_mirror import relabel
+from dlc_mirror.flip import MANIFEST_FIELDS
+
+
+def _write_manifest(path: Path, rows: list[dict]) -> None:
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _write_raw_dlc_csv(path: Path, bodyparts: list[str]) -> None:
+    scorer = "DLC_resnet50_test"
+    header0 = ["scorer"] + [scorer] * (len(bodyparts) * 3)
+    header1 = ["bodyparts"]
+    header2 = ["coords"]
+    for bp in bodyparts:
+        header1 += [bp, bp, bp]
+        header2 += ["x", "y", "likelihood"]
+    data_row = ["0"] + ["1.0"] * (len(bodyparts) * 3)
+
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(header0)
+        writer.writerow(header1)
+        writer.writerow(header2)
+        writer.writerow(data_row)
+
+
+def test_find_dlc_files_for_stem(tmp_path):
+    (tmp_path / "horse1_flippedDLC_resnet50_test.csv").write_text("x")
+    (tmp_path / "horse2DLC_resnet50_test.csv").write_text("x")
+    (tmp_path / "unrelated.csv").write_text("x")
+
+    matches = relabel.find_dlc_files_for_stem(tmp_path, "horse1_flipped")
+    assert [p.name for p in matches] == ["horse1_flippedDLC_resnet50_test.csv"]
+
+
+def test_propose_then_apply_round_trip(tmp_path):
+    manifest_path = tmp_path / "flip_manifest.csv"
+    dlc_folder = tmp_path / "dlc_out"
+    dlc_folder.mkdir()
+    output_folder = tmp_path / "relabeled"
+
+    _write_manifest(manifest_path, [
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_flipped.mp4", "flipped": True},
+        {"source_filename": "horse2.mp4", "output_filename": "horse2.mp4", "flipped": False},
+    ])
+
+    bodyparts = ["leftFhoof", "rightFhoof", "handlerLfoot", "handlerRfoot", "nostril"]
+    dlc_file = dlc_folder / "horse1_flippedDLC_resnet50_test.csv"
+    _write_raw_dlc_csv(dlc_file, bodyparts)
+
+    mapping_path = tmp_path / "mapping.csv"
+    rows = relabel.propose(manifest_path, dlc_folder, mapping_path)
+    proposed = {r.bodypart: r.proposed_new_name for r in rows}
+    assert proposed["leftFhoof"] == "rightFhoof"
+    assert proposed["handlerLfoot"] == "handlerRfoot"
+    assert proposed["nostril"] == "nostril"
+
+    written = relabel.apply(manifest_path, dlc_folder, mapping_path, output_folder)
+    assert len(written) == 1
+    out_path = written[0]
+    assert out_path.name == "horse1_flippedDLC_resnet50_test_LRcorrected.csv"
+
+    new_bodyparts = relabel.bodyparts_row(relabel._read_raw(out_path))
+    expected_unique = ["rightFhoof", "leftFhoof", "handlerRfoot", "handlerLfoot", "nostril"]
+    assert new_bodyparts == [bp for bp in expected_unique for _ in range(3)]
+
+
+def test_apply_respects_hand_edited_mapping(tmp_path):
+    manifest_path = tmp_path / "flip_manifest.csv"
+    dlc_folder = tmp_path / "dlc_out"
+    dlc_folder.mkdir()
+    output_folder = tmp_path / "relabeled"
+
+    _write_manifest(manifest_path, [
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_flipped.mp4", "flipped": True},
+    ])
+    bodyparts = ["leftFhoof", "weirdname"]
+    dlc_file = dlc_folder / "horse1_flippedDLC_resnet50_test.csv"
+    _write_raw_dlc_csv(dlc_file, bodyparts)
+
+    mapping_path = tmp_path / "mapping.csv"
+    relabel.propose(manifest_path, dlc_folder, mapping_path)
+
+    # Hand-edit: force "weirdname" -> "weirdname_R" by flipping matched to True
+    with open(mapping_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        if row["bodypart"] == "weirdname":
+            row["proposed_new_name"] = "weirdname_R"
+            row["matched"] = "True"
+    with open(mapping_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["bodypart", "proposed_new_name", "rule", "matched"])
+        writer.writeheader()
+        writer.writerows(rows)
+
+    written = relabel.apply(manifest_path, dlc_folder, mapping_path, output_folder)
+    new_bodyparts = relabel.bodyparts_row(relabel._read_raw(written[0]))
+    expected_unique = ["rightFhoof", "weirdname_R"]
+    assert new_bodyparts == [bp for bp in expected_unique for _ in range(3)]
