@@ -55,13 +55,38 @@ commands, and this guide gives you the exact text to copy each time.
 
 ### 0. Open a terminal and get to the right folder
 
+When you download or unzip DLC-Mirror, you'll see **two folders with
+almost-identical names**, one inside the other:
+
+```
+DLC-Mirror/              <- you want THIS one (note the dash and capitals)
+    README.md
+    QUICKSTART.md
+    requirements.txt
+    dlc_mirror/           <- NOT this one (note the underscore, lowercase)
+        mirror.py
+        relabel.py
+        ...
+    tests/
+```
+
+You always want the **outer** `DLC-Mirror` folder — the one that directly
+contains `README.md` and `requirements.txt`. The inner `dlc_mirror` folder
+(lowercase, with an underscore) is just supporting code the tool reads on
+its own; you never need to open it or `cd` into it.
+
 Open **Anaconda Prompt** (Windows) and activate your DeepLabCut environment,
-then move into wherever the `DLC-Mirror` folder is saved on your computer:
+then move into that outer folder:
 
 ```
 conda activate deeplabcut
 cd "path\to\DLC-Mirror"
 ```
+
+**How to check you're in the right place:** type `dir` and press Enter. If
+you see `README.md` and `requirements.txt` in the list, you're good. If
+instead you see files like `mirror.py` and `relabel.py`, you're one folder
+too deep — run `cd ..` to step back out.
 
 ### 1. Decide which videos need mirroring
 
@@ -73,6 +98,9 @@ appears in the filenames of the videos that need mirroring.
 **Tip:** it's much easier if you build this into your filenames up front —
 e.g. name right-to-left videos `horse042_R2L_trial1.mp4` and left-to-right
 ones `horse042_L2R_trial1.mp4`. Then your key is simply `R2L`.
+
+**If every video in the folder needs mirroring** (e.g. you're processing a
+batch that's all right-to-left), you can skip the key entirely — see Step 2.
 
 ### 2. Mirror the right-to-left videos
 
@@ -86,7 +114,8 @@ python -m dlc_mirror mirror --input "raw_videos" --output "prepped_videos" --key
 - `--output` — a new folder DLC-Mirror will create for you, containing
   every video ready for labeling
 - `--key` — the text that identifies which filenames need mirroring (from
-  Step 1)
+  Step 1). **Leave this out entirely** if every video in the folder needs
+  mirroring — then all of them will be mirrored, none copied through as-is.
 
 What happens:
 
@@ -173,13 +202,47 @@ output for those directly.
 
 ---
 
+## What Normal Output Looks Like
+
+DLC-Mirror prints as it works, so you can tell it's running rather than
+wondering if it's stuck. Mirroring a folder looks like this:
+
+```
+Looking for videos in raw_videos ...
+[1/3] Mirroring horse042_R2L_trial1.mp4 -> horse042_R2L_trial1_mirrored.mp4 ...
+    ...100/450 frames (22%)
+    ...200/450 frames (44%)
+    ...300/450 frames (67%)
+    ...400/450 frames (89%)
+[2/3] Copying horse043_L2R_trial1.mp4 (no mirror needed) ...
+[3/3] Mirroring horse044_R2L_trial1.mp4 -> horse044_R2L_trial1_mirrored.mp4 ...
+    ...100/380 frames (26%)
+    ...
+Processed 3 video(s): 2 mirrored, 1 copied unchanged.
+Manifest written to prepped_videos\mirror_manifest.csv
+```
+
+If a run fails, it now always prints a line starting with `Error:` and the
+terminal returns to a plain prompt — it should never look like it's just
+sitting there doing nothing. If you ever see the cursor blink with no
+`Error:` line and no progress for several minutes on a very large or
+high-resolution video, that one file may just be slow — but any missing
+folder, empty folder, or missing file is now reported immediately.
+
+---
+
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `python -m dlc_mirror` says command not found | Make sure you ran `conda activate deeplabcut` and that you're in the `DLC-Mirror` folder (Step 0). |
-| No videos got mirrored | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. |
+| `Error: Input folder does not exist` | Double-check the path you passed to `--input` — copy it from File Explorer's address bar to be safe. |
+| `Error: No video files found in ...` | DLC-Mirror looked in that folder for `.mp4`, `.avi`, `.mov`, `.mkv`, or `.wmv` files and found none — check you pointed `--input` at the folder that actually contains the videos, not a parent folder. |
+| No videos got mirrored (but no error either) | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. Omit `--key` entirely to mirror everything in the folder. |
+| `Error: Manifest not found` during `propose` or `apply` | You're not pointing `--manifest` at the `mirror_manifest.csv` that Step 2 created — pass `--manifest path\to\mirror_manifest.csv` explicitly. |
+| `Error: DLC output folder does not exist` | Check the path you passed to `--dlc-folder`. |
 | "No DLC output found for mirrored video" warning during `propose` | The DeepLabCut output filename doesn't start with the mirrored video's name. DeepLabCut normally names output files `<video_name><model_details>.csv` — make sure `--dlc-folder` points at the right folder. |
+| `Error: Mapping file not found` during `apply` | Run `propose` first (Step 3) to generate `mapping.csv`, or check the path you passed to `--mapping`. |
 | A landmark I expected to swap shows `matched = False` | Its name doesn't contain a recognizable `left`/`right` pattern. Edit that row in `mapping.csv` by hand (see Step 3) — it will still be applied correctly. |
 | I applied the mapping but need to redo it | Just re-run `propose` and `apply` — nothing is modified in place, so it's safe to repeat. |
 

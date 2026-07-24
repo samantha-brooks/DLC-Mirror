@@ -1,6 +1,8 @@
 import csv
 from pathlib import Path
 
+import pytest
+
 from dlc_mirror import relabel
 from dlc_mirror.mirror import MANIFEST_FIELDS
 
@@ -103,3 +105,33 @@ def test_apply_respects_hand_edited_mapping(tmp_path):
     new_bodyparts = relabel.bodyparts_row(relabel._read_raw(written[0]))
     expected_unique = ["rightFhoof", "weirdname_R"]
     assert new_bodyparts == [bp for bp in expected_unique for _ in range(3)]
+
+
+def test_propose_missing_manifest_raises(tmp_path):
+    dlc_folder = tmp_path / "dlc_out"
+    dlc_folder.mkdir()
+
+    with pytest.raises(FileNotFoundError, match="Manifest not found"):
+        relabel.propose(tmp_path / "no_such_manifest.csv", dlc_folder, tmp_path / "mapping.csv")
+
+
+def test_propose_missing_dlc_folder_raises(tmp_path):
+    manifest_path = tmp_path / "mirror_manifest.csv"
+    _write_manifest(manifest_path, [
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_mirrored.mp4", "mirrored": True},
+    ])
+
+    with pytest.raises(FileNotFoundError, match="DLC output folder does not exist"):
+        relabel.propose(manifest_path, tmp_path / "no_such_folder", tmp_path / "mapping.csv")
+
+
+def test_apply_missing_mapping_raises(tmp_path):
+    manifest_path = tmp_path / "mirror_manifest.csv"
+    dlc_folder = tmp_path / "dlc_out"
+    dlc_folder.mkdir()
+    _write_manifest(manifest_path, [
+        {"source_filename": "horse1.mp4", "output_filename": "horse1_mirrored.mp4", "mirrored": True},
+    ])
+
+    with pytest.raises(FileNotFoundError, match="Mapping file not found"):
+        relabel.apply(manifest_path, dlc_folder, tmp_path / "no_such_mapping.csv", tmp_path / "relabeled")

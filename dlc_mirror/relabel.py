@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -117,11 +118,21 @@ def read_mapping_csv(path: Path) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> list[MappingRow]:
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Manifest not found: {manifest_path} "
+            "(this is written by 'mirror' — pass --manifest if it's elsewhere)."
+        )
+    if not dlc_folder.is_dir():
+        raise FileNotFoundError(f"DLC output folder does not exist: {dlc_folder}")
+
+    print(f"Reading manifest {manifest_path} ...", flush=True)
     manifest_rows = read_manifest(manifest_path)
     stems = mirrored_video_stems(manifest_rows)
     if not stems:
         raise ValueError("No mirrored videos found in manifest — nothing to propose.")
 
+    print(f"Looking for DLC output for {len(stems)} mirrored video(s) in {dlc_folder} ...", flush=True)
     all_bodyparts: list[str] = []
     missing: list[str] = []
     for stem in stems:
@@ -132,7 +143,7 @@ def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> li
         all_bodyparts.extend(bodyparts_row(_read_raw(matches[0])))
 
     if missing:
-        print(f"Warning: no DLC output found for {len(missing)} mirrored video(s): {missing}")
+        print(f"Warning: no DLC output found for {len(missing)} mirrored video(s): {missing}", flush=True)
     if not all_bodyparts:
         raise ValueError("Found mirrored videos in the manifest but no matching DLC output files.")
 
@@ -140,12 +151,22 @@ def propose(manifest_path: Path, dlc_folder: Path, out_mapping_path: Path) -> li
     write_mapping_csv(rows, out_mapping_path)
 
     n_matched = sum(1 for r in rows if r.matched)
-    print(f"Proposed {n_matched}/{len(rows)} bodypart swaps -> {out_mapping_path}")
-    print("Review (and edit if needed) before running 'apply'.")
+    print(f"Proposed {n_matched}/{len(rows)} bodypart swaps -> {out_mapping_path}", flush=True)
+    print("Review (and edit if needed) before running 'apply'.", flush=True)
     return rows
 
 
 def apply(manifest_path: Path, dlc_folder: Path, mapping_path: Path, output_folder: Path) -> list[Path]:
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Manifest not found: {manifest_path} "
+            "(this is written by 'mirror' — pass --manifest if it's elsewhere)."
+        )
+    if not dlc_folder.is_dir():
+        raise FileNotFoundError(f"DLC output folder does not exist: {dlc_folder}")
+    if not mapping_path.is_file():
+        raise FileNotFoundError(f"Mapping file not found: {mapping_path} (run 'propose' first).")
+
     manifest_rows = read_manifest(manifest_path)
     stems = mirrored_video_stems(manifest_rows)
     mapping = read_mapping_csv(mapping_path)
@@ -153,14 +174,16 @@ def apply(manifest_path: Path, dlc_folder: Path, mapping_path: Path, output_fold
 
     written: list[Path] = []
     for stem in stems:
-        for src in find_dlc_files_for_stem(dlc_folder, stem):
+        matches = find_dlc_files_for_stem(dlc_folder, stem)
+        for src in matches:
+            print(f"Relabeling {src.name} ...", flush=True)
             df = _read_raw(src)
             df.iloc[1, 1:] = [mapping.get(bp, bp) for bp in df.iloc[1, 1:]]
             dst = output_folder / f"{src.stem}_LRcorrected{src.suffix}"
             _write_raw(df, dst)
             written.append(dst)
 
-    print(f"Wrote {len(written)} relabeled file(s) to {output_folder}")
+    print(f"Wrote {len(written)} relabeled file(s) to {output_folder}", flush=True)
     return written
 
 
@@ -182,10 +205,14 @@ def main() -> None:
     p_apply.add_argument("--output", required=True, type=Path)
 
     args = parser.parse_args()
-    if args.command == "propose":
-        propose(args.manifest, args.dlc_folder, args.mapping_out)
-    elif args.command == "apply":
-        apply(args.manifest, args.dlc_folder, args.mapping, args.output)
+    try:
+        if args.command == "propose":
+            propose(args.manifest, args.dlc_folder, args.mapping_out)
+        elif args.command == "apply":
+            apply(args.manifest, args.dlc_folder, args.mapping, args.output)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"Error: {e}", file=sys.stderr, flush=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -38,9 +38,16 @@ python -m dlc_mirror mirror --input raw_videos/ --output prepped_videos/ --key R
   horizontally and written as `<name>_mirrored.<ext>` (subject ID stays at
   the front of the filename).
 - Every other video is copied through unchanged.
+- Omit `--key` entirely to mirror every video in `raw_videos/` — useful when
+  the whole batch is right-to-left.
 - `prepped_videos/mirror_manifest.csv` records, per source video, whether it
   was mirrored and what its output filename is. **Keep this file** — step 3
   needs it.
+
+Progress prints per video (and per-frame while mirroring, so large files
+don't look stalled). A missing/empty `--input` folder, a missing manifest,
+or a missing mapping file all fail fast with an `Error:` message and a
+non-zero exit code rather than exiting silently.
 
 Run DeepLabCut's labeling + analysis on the videos in `prepped_videos/` as
 normal.

@@ -27,6 +27,11 @@ def test_needs_mirror_regex():
     assert not needs_mirror("horse123_L2R_trot.mp4", r"_R2L_", use_regex=True)
 
 
+def test_needs_mirror_no_key_matches_everything():
+    assert needs_mirror("horse123_R2L_trot.mp4", None)
+    assert needs_mirror("anything_at_all.mp4", None)
+
+
 def test_mirror_video_mirrors_frame(tmp_path):
     src = tmp_path / "src.mp4"
     dst = tmp_path / "dst.mp4"
@@ -70,3 +75,34 @@ def test_prep_folder_mirrors_matched_and_copies_rest(tmp_path):
     mirrored_flags = {r["source_filename"]: r["mirrored"] for r in manifest_rows}
     assert mirrored_flags["horse1_R2L.mp4"] is True
     assert mirrored_flags["horse2_L2R.mp4"] is False
+
+
+def test_prep_folder_mirrors_everything_when_no_key(tmp_path):
+    input_dir = tmp_path / "in"
+    output_dir = tmp_path / "out"
+    input_dir.mkdir()
+
+    _write_tiny_video(input_dir / "horse1_R2L.mp4")
+    _write_tiny_video(input_dir / "horse2_L2R.mp4")
+
+    rows = prep_folder(input_dir, output_dir)
+
+    by_source = {r["source_filename"]: r for r in rows}
+    assert by_source["horse1_R2L.mp4"]["mirrored"] is True
+    assert by_source["horse2_L2R.mp4"]["mirrored"] is True
+    assert (output_dir / "horse1_R2L_mirrored.mp4").exists()
+    assert (output_dir / "horse2_L2R_mirrored.mp4").exists()
+
+
+def test_prep_folder_missing_input_raises(tmp_path):
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        prep_folder(tmp_path / "does_not_exist", tmp_path / "out")
+
+
+def test_prep_folder_empty_input_raises(tmp_path):
+    input_dir = tmp_path / "in"
+    input_dir.mkdir()
+    (input_dir / "notes.txt").write_text("not a video")
+
+    with pytest.raises(FileNotFoundError, match="No video files found"):
+        prep_folder(input_dir, tmp_path / "out")
