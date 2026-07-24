@@ -53,16 +53,37 @@ commands, and this guide gives you the exact text to copy each time.
 
 ## Step-by-Step Workflow
 
+> **⚠ If any folder in your path has a space in it, quote the whole path.**
+> This trips people up constantly — even the example folder this project
+> lives in, `DLC Code Workspace`, has a space in it. Windows folder names
+> often do: `My Videos`, `OneDrive - University of Florida`,
+> `DLC Code Workspace`, etc.
+>
+> Every command below shows paths wrapped in double quotes
+> (`"path\to\thing"`) — **always keep those quotes**, even when you swap in
+> your own path. If you drop them, the terminal reads everything after the
+> first space as a separate, unrelated argument, and you'll get a
+> confusing "path not found"-style error that doesn't obviously point back
+> to the missing quotes.
+>
+> ✅ `--input "C:\Users\you\Desktop\DLC Code Workspace\raw_videos"`
+> ❌ `--input C:\Users\you\Desktop\DLC Code Workspace\raw_videos`
+>
+> **Tip:** you don't have to type paths by hand — drag the folder from File
+> Explorer and drop it into the terminal window; it will paste in
+> correctly quoted automatically.
+
 ### 0. Open a terminal and get to the right folder
 
 When you download or unzip DLC-Mirror, you'll see **two folders with
 almost-identical names**, one inside the other:
 
 ```
-DLC-Mirror/              <- you want THIS one (note the dash and capitals)
+DLC-Mirror/  (or DLC-Mirror-main/, see note below)
     README.md
     QUICKSTART.md
     requirements.txt
+    setup.py
     dlc_mirror/           <- NOT this one (note the underscore, lowercase)
         mirror.py
         relabel.py
@@ -70,13 +91,24 @@ DLC-Mirror/              <- you want THIS one (note the dash and capitals)
     tests/
 ```
 
-You always want the **outer** `DLC-Mirror` folder — the one that directly
-contains `README.md` and `requirements.txt`. The inner `dlc_mirror` folder
-(lowercase, with an underscore) is just supporting code the tool reads on
-its own; you never need to open it or `cd` into it.
+You always want the **outer** folder — the one that directly contains
+`README.md`, `requirements.txt`, and `setup.py`. The inner `dlc_mirror`
+folder (lowercase, with an underscore) is just supporting code the tool
+reads on its own; you never need to open it or `cd` into it.
+
+> **Note on folder names:** if you got the code by clicking GitHub's green
+> **Code → Download ZIP** button (rather than `git clone`), the outer
+> folder will be named **`DLC-Mirror-main`**, not `DLC-Mirror` — GitHub
+> always appends the branch name for ZIP downloads. That's completely
+> normal and doesn't affect anything; just look for the folder containing
+> `README.md`, whatever it's called, and use that name in the `cd` command
+> below. Feel free to rename the folder to plain `DLC-Mirror` afterward if
+> you'd like it to match this guide exactly — that's just a name and won't
+> break anything either.
 
 Open **Anaconda Prompt** (Windows) and activate your DeepLabCut environment,
-then move into that outer folder:
+then move into that outer folder (adjust the name if yours ended up as
+`DLC-Mirror-main`):
 
 ```
 conda activate deeplabcut
@@ -250,8 +282,10 @@ folder, empty folder, or missing file is now reported immediately.
 | Problem | Fix |
 |---|---|
 | `python -m dlc_mirror` says command not found | Make sure you ran `conda activate deeplabcut` and that you're in the `DLC-Mirror` folder (Step 0). |
-| `No module named dlc_mirror` | The one-time `pip install .` (Step 0) hasn't been run in this conda environment yet, or you're in a different environment than the one you installed into. Run `conda activate deeplabcut` then `pip install .` from the `DLC-Mirror` folder. |
-| `Error: Input folder does not exist` | Double-check the path you passed to `--input` — copy it from File Explorer's address bar to be safe. |
+| `No module named dlc_mirror` | The one-time `pip install .` (Step 0) hasn't been run in this conda environment yet, or you're in a different environment than the one you installed into. Run `conda activate deeplabcut` then `pip install .` from the outer DLC-Mirror folder (the one with `setup.py` in it). |
+| My folder is named `DLC-Mirror-main`, not `DLC-Mirror` | Normal — that's what GitHub's "Download ZIP" button produces (see the note in Step 0). It works exactly the same; just use that folder's actual name in your `cd` command. |
+| `Error: Input folder does not exist` (but the folder is definitely there) | Almost always a missing quote around a path with a space in it (e.g. `DLC Code Workspace`, `My Videos`). Re-run the command with the whole path wrapped in double quotes — see the warning at the top of this section. |
+| `Error: Input folder does not exist` | Double-check the path you passed to `--input` — copy it from File Explorer's address bar to be safe, and keep it in double quotes. |
 | `Error: No video files found in ...` | DLC-Mirror looked in that folder for `.mp4`, `.avi`, `.mov`, `.mkv`, or `.wmv` files and found none — check you pointed `--input` at the folder that actually contains the videos, not a parent folder. |
 | No videos got mirrored (but no error either) | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. Omit `--key` entirely to mirror everything in the folder. |
 | `Error: Manifest not found` during `propose` or `apply` | You're not pointing `--manifest` at the `mirror_manifest.csv` that Step 2 created — pass `--manifest path\to\mirror_manifest.csv` explicitly. |
