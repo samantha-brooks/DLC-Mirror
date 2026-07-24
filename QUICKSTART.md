@@ -88,6 +88,20 @@ you see `README.md` and `requirements.txt` in the list, you're good. If
 instead you see files like `mirror.py` and `relabel.py`, you're one folder
 too deep — run `cd ..` to step back out.
 
+**One-time setup:** the very first time you use DLC-Mirror in a given conda
+environment, install it with:
+
+```
+pip install .
+```
+
+(You only need to do this once per environment — not every time you open a
+terminal.) If you ever see the error `No module named dlc_mirror`, it means
+either this install step hasn't been run yet in the environment you're
+using, or you're in a different conda environment than the one you
+installed into — re-run `conda activate deeplabcut` and `pip install .` to
+fix it.
+
 ### 1. Decide which videos need mirroring
 
 Watch your raw videos (or just the first few seconds of each) and note
@@ -236,6 +250,7 @@ folder, empty folder, or missing file is now reported immediately.
 | Problem | Fix |
 |---|---|
 | `python -m dlc_mirror` says command not found | Make sure you ran `conda activate deeplabcut` and that you're in the `DLC-Mirror` folder (Step 0). |
+| `No module named dlc_mirror` | The one-time `pip install .` (Step 0) hasn't been run in this conda environment yet, or you're in a different environment than the one you installed into. Run `conda activate deeplabcut` then `pip install .` from the `DLC-Mirror` folder. |
 | `Error: Input folder does not exist` | Double-check the path you passed to `--input` — copy it from File Explorer's address bar to be safe. |
 | `Error: No video files found in ...` | DLC-Mirror looked in that folder for `.mp4`, `.avi`, `.mov`, `.mkv`, or `.wmv` files and found none — check you pointed `--input` at the folder that actually contains the videos, not a parent folder. |
 | No videos got mirrored (but no error either) | Double-check your `--key` actually appears in the filenames you expect — the match is case-insensitive but must be an exact substring. Omit `--key` entirely to mirror everything in the folder. |

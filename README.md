@@ -22,8 +22,14 @@ See [QUICKSTART.md](QUICKSTART.md) for a plain-language, step-by-step walkthroug
 ## Install
 
 ```bash
-pip install -r requirements.txt
+pip install .
 ```
+
+This installs `dlc_mirror` as a proper package into your active environment,
+so `python -m dlc_mirror ...` works from **any** directory afterward — not
+just from inside this folder. (If you see `No module named dlc_mirror`,
+this install step was skipped, or you're using a different Python
+environment than the one you installed into.)
 
 ## Workflow
 
