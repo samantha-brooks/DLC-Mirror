@@ -22,6 +22,14 @@ first rule that matches wins:
 
 Names that match none of the rules (e.g. "nostril", "poll", "withers") are
 left unchanged and reported separately so nothing is silently mismapped.
+
+Every matched (swapped) name is tagged with a fixed "LRcorrected_" prefix —
+e.g. "leftFhoof" -> "LRcorrected_rightFhoof" — so a corrected column is
+visibly distinguishable, at a glance, from a column that was already
+"right" and never touched. It's an audit trail baked directly into the
+exported name, matching the "_LRcorrected" suffix already used on the
+corrected file itself. Unmatched (unchanged) names are never tagged.
+
 This module never writes files — it only proposes a mapping for a human to
 review before dlc_mirror.relabel applies it.
 """
@@ -30,6 +38,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+TAG = "LRcorrected_"
 
 _PREFIX_RE = re.compile(r"^(left|right)", re.IGNORECASE)
 
@@ -90,13 +100,22 @@ def _try_embedded(name: str) -> str | None:
     return name[: m.start()] + new + name[m.end():]
 
 
+def _core_swap(name: str) -> tuple[str, str] | None:
+    """Return (swapped_name, rule) from the first matching rule, untagged."""
+    for rule, fn in (("prefix", _try_prefix), ("code", _try_code), ("embedded", _try_embedded)):
+        new_name = fn(name)
+        if new_name is not None:
+            return new_name, rule
+    return None
+
+
 def propose_one(bodypart: str) -> MappingRow:
     """Propose a swapped name for a single bodypart, trying each rule in order."""
-    for rule, fn in (("prefix", _try_prefix), ("code", _try_code), ("embedded", _try_embedded)):
-        new_name = fn(bodypart)
-        if new_name is not None:
-            return MappingRow(bodypart, new_name, rule, True)
-    return MappingRow(bodypart, bodypart, "unchanged", False)
+    result = _core_swap(bodypart)
+    if result is None:
+        return MappingRow(bodypart, bodypart, "unchanged", False)
+    new_name, rule = result
+    return MappingRow(bodypart, TAG + new_name, rule, True)
 
 
 def propose_mapping(bodyparts: list[str]) -> list[MappingRow]:

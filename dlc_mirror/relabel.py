@@ -74,11 +74,23 @@ def bodyparts_row(df: pd.DataFrame) -> list[str]:
 # Matching mirrored videos to their DLC output file
 # ---------------------------------------------------------------------------
 
+LRCORRECTED_SUFFIX = "_LRcorrected"
+
+
 def find_dlc_files_for_stem(dlc_folder: Path, stem: str) -> list[Path]:
-    """DLC names outputs '<video_stem><model_suffix>.csv' — match by prefix."""
+    """
+    DLC names outputs '<video_stem><model_suffix>.csv' — match by prefix.
+    Excludes this tool's own "_LRcorrected" output, so if it's ever asked to
+    write into the same folder it reads from (e.g. --output defaulting to
+    --dlc-folder), re-running 'apply' won't pick up and re-relabel its own
+    previous output.
+    """
     return sorted(
         p for p in dlc_folder.iterdir()
-        if p.is_file() and p.suffix.lower() in DLC_EXTENSIONS and p.name.startswith(stem)
+        if p.is_file()
+        and p.suffix.lower() in DLC_EXTENSIONS
+        and p.name.startswith(stem)
+        and LRCORRECTED_SUFFIX not in p.stem
     )
 
 
@@ -194,22 +206,38 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_propose = sub.add_parser("propose", help="Generate a mapping.csv for review.")
-    p_propose.add_argument("--manifest", type=Path, default=Path(MANIFEST_FILENAME))
+    p_propose.add_argument(
+        "--manifest", type=Path, default=None,
+        help=f"Path to {MANIFEST_FILENAME}. Defaults to {MANIFEST_FILENAME} inside --dlc-folder.",
+    )
     p_propose.add_argument("--dlc-folder", required=True, type=Path)
-    p_propose.add_argument("--mapping-out", type=Path, default=Path("mapping.csv"))
+    p_propose.add_argument(
+        "--mapping-out", type=Path, default=None,
+        help="Where to write the review mapping. Defaults to mapping.csv inside --dlc-folder.",
+    )
 
     p_apply = sub.add_parser("apply", help="Apply a reviewed mapping.csv to the matching DLC files.")
-    p_apply.add_argument("--manifest", type=Path, default=Path(MANIFEST_FILENAME))
+    p_apply.add_argument(
+        "--manifest", type=Path, default=None,
+        help=f"Path to {MANIFEST_FILENAME}. Defaults to {MANIFEST_FILENAME} inside --dlc-folder.",
+    )
     p_apply.add_argument("--dlc-folder", required=True, type=Path)
     p_apply.add_argument("--mapping", required=True, type=Path)
-    p_apply.add_argument("--output", required=True, type=Path)
+    p_apply.add_argument(
+        "--output", type=Path, default=None,
+        help="Where to write relabeled files. Defaults to writing directly into --dlc-folder, "
+             "alongside the original DLC output.",
+    )
 
     args = parser.parse_args()
+    manifest = args.manifest if args.manifest is not None else args.dlc_folder / MANIFEST_FILENAME
     try:
         if args.command == "propose":
-            propose(args.manifest, args.dlc_folder, args.mapping_out)
+            mapping_out = args.mapping_out if args.mapping_out is not None else args.dlc_folder / "mapping.csv"
+            propose(manifest, args.dlc_folder, mapping_out)
         elif args.command == "apply":
-            apply(args.manifest, args.dlc_folder, args.mapping, args.output)
+            output = args.output if args.output is not None else args.dlc_folder
+            apply(manifest, args.dlc_folder, args.mapping, output)
     except (FileNotFoundError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr, flush=True)
         sys.exit(1)

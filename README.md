@@ -63,11 +63,12 @@ normal.
 Once DeepLabCut has produced `.csv`/`.xlsx` output for the prepped videos:
 
 ```bash
-python -m dlc_mirror relabel propose --dlc-folder dlc_output/ --mapping-out mapping.csv
+python -m dlc_mirror relabel propose --dlc-folder dlc_output/
 ```
 
-(uses `mirror_manifest.csv` from the current directory by default; pass
-`--manifest path/to/mirror_manifest.csv` if it's elsewhere)
+By default this looks for `mirror_manifest.csv` inside `--dlc-folder` and
+writes `mapping.csv` there too — pass `--manifest` / `--mapping-out`
+explicitly to override either location.
 
 This writes `mapping.csv` — one row per bodypart name found in the DLC
 output for mirrored videos, with a proposed swapped name and which rule
@@ -76,9 +77,14 @@ it** before applying:
 
 | bodypart | proposed_new_name | rule | matched |
 |---|---|---|---|
-| leftFhoof | rightFhoof | prefix | True |
-| handlerLfoot | handlerRfoot | embedded | True |
+| leftFhoof | LRcorrected_rightFhoof | prefix | True |
+| handlerLfoot | LRcorrected_handlerRfoot | embedded | True |
 | nostril | nostril | unchanged | False |
+
+Every matched (swapped) name is tagged with a fixed `LRcorrected_` prefix —
+an audit trail baked directly into the exported column name, so a corrected
+landmark is visibly distinguishable from one that was already `right` and
+never touched. Unmatched names are never tagged.
 
 Bodyparts with no detected side (midline points like `nostril`, `poll`,
 `withers`) are left unmatched on purpose — edit `proposed_new_name` and set
@@ -87,7 +93,7 @@ Bodyparts with no detected side (midline points like `nostril`, `poll`,
 ### 3. Apply the reviewed mapping
 
 ```bash
-python -m dlc_mirror relabel apply --dlc-folder dlc_output/ --mapping mapping.csv --output relabeled/
+python -m dlc_mirror relabel apply --dlc-folder dlc_output/ --mapping mapping.csv
 ```
 
 For each mirrored video, finds its matching DLC output file(s) (matched by
@@ -96,6 +102,12 @@ filename prefix, DLC's own convention) and writes
 per your approved mapping. Coordinate data is untouched — only the
 bodypart labels change. These corrected files are what should go into
 DLC-Analyst.
+
+By default the corrected files are written directly into `--dlc-folder`,
+alongside the originals, so everything for a given video stays in one
+place. Pass `--output` to write them somewhere else instead. Re-running
+`apply` against the same folder is safe — it won't pick up its own
+`_LRcorrected` output as a source file to relabel again.
 
 ## Tests
 

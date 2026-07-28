@@ -172,10 +172,18 @@ What happens:
 - All other videos are copied over unchanged.
 - A file called `mirror_manifest.csv` is created in the output folder — this
   is DLC-Mirror's memory of what it mirrored. **Don't delete or rename it**
-  — you'll need it again in Step 4.
+  — you'll need it again in Steps 3 and 4.
 
 Now hand the videos in `prepped_videos` off to DeepLabCut for labeling and
 analysis, exactly as you normally would.
+
+> **Important — keep the manifest with the videos.** If you upload the
+> videos elsewhere for labeling (e.g. to a cluster like HiPerGator) and
+> then download the DLC output back down, bring `mirror_manifest.csv`
+> along too and keep it in that same downloaded folder. Steps 3 and 4 both
+> need to read it, and by default they look for `mirror_manifest.csv` right
+> next to wherever you run the command — if it ended up somewhere else,
+> you'll need to point `--manifest` at it explicitly.
 
 ### 3. Review the proposed left/right label fix
 
@@ -183,26 +191,37 @@ Once DeepLabCut has produced its `.csv` or `.xlsx` output files for your
 videos, ask DLC-Mirror to propose the label fix:
 
 ```
-python -m dlc_mirror relabel propose --dlc-folder "path\to\DLC_output" --mapping-out "mapping.csv"
+python -m dlc_mirror relabel propose --dlc-folder "path\to\DLC_output"
 ```
 
-- `--dlc-folder` — the folder containing DeepLabCut's output files
-- `--mapping-out` — the review file DLC-Mirror will create for you
+- `--dlc-folder` — the folder containing DeepLabCut's output files. By
+  default, DLC-Mirror looks for `mirror_manifest.csv` right inside this
+  folder, and writes `mapping.csv` there too — so as long as you kept the
+  manifest with the videos (see the note above), you don't need to specify
+  anything else. If you ever need to point at a manifest or mapping file
+  living somewhere else, add `--manifest "path\to\mirror_manifest.csv"` or
+  `--mapping-out "path\to\mapping.csv"`.
 
-Open `mapping.csv` in Excel. Each row is one landmark name from your data:
+Open `mapping.csv` (now sitting inside your DLC output folder) in Excel.
+Each row is one landmark name from your data:
 
 | bodypart | proposed_new_name | rule | matched |
 |---|---|---|---|
-| leftFhoof | rightFhoof | prefix | True |
-| handlerLfoot | handlerRfoot | embedded | True |
+| leftFhoof | LRcorrected_rightFhoof | prefix | True |
+| handlerLfoot | LRcorrected_handlerRfoot | embedded | True |
 | nostril | nostril | unchanged | False |
 
 - **matched = True** means DLC-Mirror is confident this landmark has a
-  side and proposes swapping it.
+  side and proposes swapping it. Notice every swapped name is stamped with
+  `LRcorrected_` at the front — that's on purpose, so a corrected column
+  stands out from a column that was already `right` and never touched. It's
+  a built-in changelog: anyone looking at the final spreadsheet can tell
+  exactly which landmarks were flipped back.
 - **matched = False** means DLC-Mirror couldn't tell whether the landmark
   has a side (e.g. `nostril`, `poll`, `withers` sit on the midline of the
   horse and don't need swapping) — these are listed so you can double-check
-  nothing was missed, not because something is wrong.
+  nothing was missed, not because something is wrong. Unmatched names are
+  never tagged.
 
 **Check the table.** If everything looks right, move to Step 4 as-is. If
 you spot a mistake — a landmark that should swap but didn't, or shouldn't
@@ -216,15 +235,17 @@ you're done (Excel may ask — choose "Keep Current Format").
 Once you're happy with `mapping.csv`, run:
 
 ```
-python -m dlc_mirror relabel apply --dlc-folder "path\to\DLC_output" --mapping "mapping.csv" --output "relabeled"
+python -m dlc_mirror relabel apply --dlc-folder "path\to\DLC_output" --mapping "mapping.csv"
 ```
 
 DLC-Mirror finds the DeepLabCut output file(s) matching each mirrored video
 (using `mirror_manifest.csv` from Step 2) and writes a corrected copy —
-`<original name>_LRcorrected.csv` — into the `relabeled` folder. Nothing
-about your original files changes; only the copies in `relabeled` are
-touched, and only the landmark names change — the actual coordinate numbers
-are untouched.
+`<original name>_LRcorrected.csv` — **right back into that same DLC output
+folder**, alongside the originals, so everything for a given video ends up
+in one place. Nothing about your original files changes; only the new
+`_LRcorrected` copies are added, and only the landmark names change — the
+actual coordinate numbers are untouched. (If you'd rather send the
+corrected files somewhere else instead, add `--output "path\to\somewhere"`.)
 
 **These `_LRcorrected` files are the ones to load into DLC-Analyst.** Files
 that were never mirrored don't need this step — use DeepLabCut's original
